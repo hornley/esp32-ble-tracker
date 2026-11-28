@@ -11,7 +11,7 @@
 ## Workflow status
 
 - The user approved the spec on 2026-11-28: [iPhone local tracker names spec](../specs/2026-11-28-iphone-local-tracker-names.md).
-- Work is local-only. There is no Git remote, issue, PR, or deployment target; do not create GitHub records or publish this change.
+- On 2026-11-29, the user changed the workflow and requested a public repository and pull request. The intended repository is `hornley/esp32-ble-tracker`. No issue or deployment is requested.
 - Existing uncommitted edits to the BLE demo progress documents predate this feature. Preserve them and keep this change limited to its spec, plan, and listed iOS files.
 - No firmware change, connection flow, location, background scanning, account, or cloud sync is in scope.
 - **Implementation status:** Code, simulator checks, and single-tracker physical checks are complete. Two-device hardware validation remains pending until a second ESP32 is available.
