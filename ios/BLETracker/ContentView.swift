@@ -15,6 +15,9 @@ struct ContentView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         bluetoothStatus
+                        if let status = scanner.findStatus {
+                            Text(status).font(.subheadline).foregroundStyle(.secondary)
+                        }
 
                         if trackers.isEmpty {
                             VStack(spacing: 12) {
@@ -35,7 +38,13 @@ struct ContentView: View {
                                     TrackerCard(
                                         tracker: tracker,
                                         bluetoothIsOn: scanner.bluetoothState == .poweredOn,
-                                        now: timeline.date
+                                        now: timeline.date,
+                                        isFinding: scanner.findingID == tracker.id,
+                                        canFind: scanner.findingID == nil && !scanner.disconnecting && scanner.bluetoothState == .poweredOn && tracker.isDetected(at: timeline.date),
+                                        toggleFind: {
+                                            if scanner.findingID == tracker.id { scanner.stopFinding() }
+                                            else { scanner.startFinding(tracker.id) }
+                                        }
                                     )
                                 }
                             }
@@ -126,6 +135,9 @@ private struct TrackerCard: View {
     let tracker: BluetoothScanner.TrackerSnapshot
     let bluetoothIsOn: Bool
     let now: Date
+    let isFinding: Bool
+    let canFind: Bool
+    let toggleFind: () -> Void
 
     private var detected: Bool {
         tracker.isDetected(at: now)
@@ -151,6 +163,10 @@ private struct TrackerCard: View {
                 metric(title: "Latest signal", value: tracker.latestRSSI.map { "\($0) dBm" } ?? "—")
                 metric(title: "Signal quality", value: tracker.smoothedSignal)
             }
+
+            Button(isFinding ? "Stop" : "Find", action: toggleFind)
+                .buttonStyle(.borderedProminent)
+                .disabled(!isFinding && !canFind)
 
             metric(
                 title: "Last seen this session",
