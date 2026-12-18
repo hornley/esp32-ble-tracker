@@ -90,12 +90,12 @@ void setup() {
 }
 
 void loop() {
-  uint32_t now = millis();
   bool readRssi = false;
   bool disconnect = false;
   esp_bd_addr_t address;
   uint16_t id;
   portENTER_CRITICAL(&lock);
+  uint32_t now = millis();
   if (finding && (elapsed(now, started, kSessionDuration) || rssiFailed ||
                   (pendingRssi && elapsed(now, requested, kRssiTimeout)))) {
     finding = false;
