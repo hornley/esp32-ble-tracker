@@ -1,5 +1,5 @@
 import ast
-import collections
+import difflib
 import json
 import subprocess
 import sys
@@ -19,7 +19,7 @@ LEXERS = {
 
 def comments(path, source):
     if path == '.gitignore':
-        return [line for line in source.splitlines() if line.startswith('#')]
+        return [(number, number) for number, line in enumerate(source.splitlines(), 1) if line.startswith('#')]
     suffix = Path(path).suffix.lower()
     if suffix not in LEXERS:
         raise ValueError(f'unsupported file type: {path}')
@@ -27,16 +27,19 @@ def comments(path, source):
         json.loads(source)
     found = []
     in_comment = False
+    line = 1
     for kind, value in lex(source, LEXERS[suffix](stripnl=False, ensurenl=False)):
         if kind in Error and not (suffix == '.swift' and value in {'$', '\\'}):
             raise ValueError(f'cannot tokenize {path}: {value!r}')
         is_comment = kind in Comment and kind not in Comment.Preproc and kind not in Comment.PreprocFile
         if is_comment:
+            end = line + value.count('\n') - value.endswith('\n')
             if in_comment:
-                found[-1] += value
+                found[-1] = (found[-1][0], max(found[-1][1], end))
             else:
-                found.append(value)
+                found.append((line, end))
         in_comment = is_comment
+        line += value.count('\n')
     if suffix == '.py':
         tree = ast.parse(source, filename=path)
         for node in ast.walk(tree):
@@ -44,7 +47,7 @@ def comments(path, source):
                 if node.body and isinstance(node.body[0], ast.Expr):
                     value = node.body[0].value
                     if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                        found.append(ast.get_source_segment(source, value))
+                        found.append((value.lineno, value.end_lineno))
     return found
 
 
@@ -81,9 +84,14 @@ def check(base):
         try:
             current = Path(path).read_text(encoding='utf-8')
             previous = git('show', f'{base}:{old}').decode('utf-8') if old else ''
-            added = collections.Counter(comments(path, current)) - collections.Counter(comments(old or path, previous))
+            added_lines = set()
+            matcher = difflib.SequenceMatcher(None, previous.splitlines(keepends=True), current.splitlines(keepends=True), autojunk=False)
+            for tag, _, _, start, end in matcher.get_opcodes():
+                if tag in {'insert', 'replace'}:
+                    added_lines.update(range(start + 1, end + 1))
+            added = [span for span in comments(path, current) if any(line in added_lines for line in range(span[0], span[1] + 1))]
             if added:
-                failures.append(f'{path}: {sum(added.values())} new comment or docstring(s)')
+                failures.append(f'{path}: {len(added)} new comment or docstring(s)')
         except (ValueError, SyntaxError, UnicodeError, OSError, subprocess.CalledProcessError) as error:
             failures.append(f'{path}: {error}')
     return failures
