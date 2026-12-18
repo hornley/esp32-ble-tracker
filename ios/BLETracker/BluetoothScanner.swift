@@ -76,6 +76,8 @@ final class BluetoothScanner: NSObject, ObservableObject {
     private var disconnectingPeripheral: CBPeripheral?
     private var commandCharacteristic: CBCharacteristic?
     private var findTimer: Timer?
+    private var findStarted = false
+    private var pendingRSSI = false
     private var savedNames: [UUID: String] = [:]
     private var isForeground = false
     private var central: CBCentralManager!
@@ -114,7 +116,7 @@ final class BluetoothScanner: NSObject, ObservableObject {
         findStatus = "Connecting…"
         peripheral.delegate = self
         central.connect(peripheral)
-        findTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        findTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.pollFind() }
         }
         findDeadline = Date().addingTimeInterval(10)
@@ -136,6 +138,8 @@ final class BluetoothScanner: NSObject, ObservableObject {
         findingID = nil
         findingPeripheral = nil
         commandCharacteristic = nil
+        findStarted = false
+        pendingRSSI = false
         findStatus = nil
     }
 
@@ -147,9 +151,12 @@ final class BluetoothScanner: NSObject, ObservableObject {
     }
 
     private func pollFind() {
-        guard findingPeripheral != nil else { return }
-        if Date() > findDeadline {
+        guard let peripheral = findingPeripheral else { return }
+        if !findStarted && Date() > findDeadline {
             failFinding("Find stopped: tracker did not respond.")
+        } else if findStarted && isForeground && !pendingRSSI {
+            pendingRSSI = true
+            peripheral.readRSSI()
         }
     }
 
@@ -282,11 +289,18 @@ extension BluetoothScanner: CBPeripheralDelegate {
         peripheral.writeValue(Data([1]), for: characteristic, type: .withResponse)
     }
 
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        guard peripheral === findingPeripheral else { return }
+        pendingRSSI = false
+        guard error == nil, (-127...0).contains(RSSI.intValue), var snapshot = trackers[peripheral.identifier] else { return }
+        snapshot.record(rssi: RSSI.intValue, at: .now)
+        trackers[peripheral.identifier] = snapshot
+    }
+
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         guard peripheral === findingPeripheral, characteristic.uuid == Self.commandUUID else { return }
         if let error { failFinding("Find stopped: \(error.localizedDescription)"); return }
-        findTimer?.invalidate()
-        findTimer = nil
+        findStarted = true
         findStatus = "Find started. The tracker stops after 5 minutes or if the connection or signal is lost."
     }
 }
