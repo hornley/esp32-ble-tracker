@@ -26,7 +26,7 @@ jobs:
       - run: arduino-cli config init
       - run: arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
       - run: arduino-cli core update-index
-      - run: arduino-cli core install esp32:esp32
+      - run: arduino-cli core install esp32:esp32@3.3.2
       - run: arduino-cli compile --fqbn esp32:esp32:esp32 firmware/ESP32BleTracker
       - run: c++ -std=c++11 firmware/tests/find_command_test.cpp -o /tmp/find_command_test && /tmp/find_command_test
   ios:
